@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>スプラングアス オンライン</title>
+  <meta name="theme-color" content="#ec4899">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background-color: #0b0f19;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .neon-pink { text-shadow: 0 0 10px rgba(236, 72, 153, 0.7); }
+    .neon-cyan { text-shadow: 0 0 10px rgba(6, 182, 212, 0.7); }
+    .neon-yellow { text-shadow: 0 0 10px rgba(250, 204, 21, 0.7); }
+    .card-glow { box-shadow: 0 0 20px rgba(236, 72, 153, 0.15), 0 0 40px rgba(6, 182, 212, 0.1); }
+    @keyframes blink-alert {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.75; transform: scale(1.02); }
+    }
+    .animate-blink { animation: blink-alert 1s infinite; }
+    .tab-active {
+      background: linear-gradient(135deg, #ec4899, #8b5cf6);
+      color: white;
+      box-shadow: 0 4px 14px rgba(236, 72, 153, 0.4);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 pb-20">
+
+  <!-- Header -->
+  <header class="w-full max-w-2xl flex items-center justify-between mb-6 pt-2">
+    <div>
+      <h1 class="text-2xl font-black tracking-tight bg-gradient-to-r from-cyan-400 via-pink-500 to-yellow-400 bg-clip-text text-transparent">
+        スプラングアス
+      </h1>
+      <p class="text-xs text-slate-400">進行・役職・ミニゲーム支援ツール</p>
+    </div>
+    <div id="room-badge" class="hidden px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-cyan-400">
+      モード: <span id="mode-label">ローカル</span>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="w-full max-w-2xl">
+    <!-- Navigation Tabs -->
+    <nav class="grid grid-cols-3 gap-2 mb-6 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800">
+      <button onclick="switchTab('setup')" id="tab-setup" class="tab-active py-2.5 px-2 rounded-xl text-sm font-bold transition-all">
+        役職＆配布
+      </button>
+      <button onclick="switchTab('meeting')" id="tab-meeting" class="py-2.5 px-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">
+        会議＆投票
+      </button>
+      <button onclick="switchTab('task')" id="tab-task" class="py-2.5 px-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">
+        ミニタスク
+      </button>
+    </nav>
+
+    <!-- ================= SETUP TAB ================= -->
+    <section id="view-setup" class="space-y-5">
+      <!-- Players -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 card-glow">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-cyan-400">プレイヤー管理 (<span id="player-count">4</span>人)</h2>
+        </div>
+        <div class="flex gap-2 mb-4">
+          <input type="text" id="new-player-name" placeholder="プレイヤー名を入力" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-cyan-400" onkeypress="if(event.key==='Enter') addPlayer()">
+          <button onclick="addPlayer()" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-sm transition-all">
+            追加
+          </button>
+        </div>
+        <div id="player-list" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- Roles Customization -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+        <h2 class="text-base font-bold text-pink-400 mb-4">役職カスタマイズ（全13役職）</h2>
+        <div id="roles-config" class="space-y-4"></div>
+      </div>
+
+      <!-- Deal Buttons -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button onclick="dealRoles()" class="w-full bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-400 hover:to-purple-500 text-white font-black py-4 rounded-2xl shadow-lg shadow-pink-500/20 text-base transition-all">
+          役職を配布する（パス回し開始）
+        </button>
+        <button onclick="toggleGMView()" id="btn-gm" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold py-4 rounded-2xl text-sm transition-all">
+          GM一覧を表示 / 隠す
+        </button>
+      </div>
+
+      <!-- Pass & Play Card -->
+      <div id="pass-play-box" class="hidden bg-slate-900 border-2 border-cyan-500/50 rounded-3xl p-6 text-center card-glow">
+        <p class="text-xs font-bold text-slate-400 mb-1">パス回し確認</p>
+        <h3 id="pass-player-name" class="text-2xl font-black text-white mb-4">プレイヤー名</h3>
+        
+        <div id="role-hidden-area">
+          <p class="text-sm text-slate-300 mb-4">他の人に見えないように確認してください</p>
+          <button onclick="revealCurrentRole()" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black px-8 py-3 rounded-xl text-sm">
+            自分の役職を表示する
+          </button>
+        </div>
+
+        <div id="role-revealed-area" class="hidden space-y-4">
+          <div id="role-card-badge" class="inline-block px-4 py-1 rounded-full text-xs font-black tracking-wider"></div>
+          <h4 id="role-card-title" class="text-3xl font-black"></h4>
+          <p id="role-card-desc" class="text-sm text-slate-300 leading-relaxed bg-slate-950/80 p-4 rounded-xl border border-slate-800"></p>
+
+          <!-- Special Role Trackers -->
+          <div id="special-tracker-area" class="hidden"></div>
+
+          <button onclick="nextPassPlayer()" class="w-full bg-pink-500 hover:bg-pink-400 text-white font-black py-3 rounded-xl text-sm">
+            確認した（次の人へ）
+          </button>
+        </div>
+      </div>
+
+      <!-- GM View -->
+      <div id="gm-view-box" class="hidden bg-slate-900/90 border border-slate-700 rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-yellow-400 mb-3">GM用 役職一覧</h3>
+        <div id="gm-list" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- ================= MEETING TAB ================= -->
+    <section id="view-meeting" class="hidden space-y-5">
+      <!-- Timer -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 text-center">
+        <p class="text-xs font-bold text-slate-400 mb-1">議論タイマー</p>
+        <div id="timer-display" class="text-5xl font-black tracking-wider text-cyan-400 neon-cyan mb-4">03:00</div>
+        <div class="flex justify-center gap-2 mb-3">
+          <button onclick="setTimer(60)" class="px-3 py-1 bg-slate-800 rounded-lg text-xs font-bold hover:bg-slate-700">1分</button>
+          <button onclick="setTimer(180)" class="px-3 py-1 bg-slate-800 rounded-lg text-xs font-bold hover:bg-slate-700">3分</button>
+          <button onclick="setTimer(300)" class="px-3 py-1 bg-slate-800 rounded-lg text-xs font-bold hover:bg-slate-700">5分</button>
+        </div>
+        <div class="flex justify-center gap-3">
+          <button onclick="toggleTimer()" id="btn-timer-toggle" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black px-6 py-2.5 rounded-xl text-sm">
+            スタート
+          </button>
+          <button onclick="resetTimer()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-5 py-2.5 rounded-xl text-sm">
+            リセット
+          </button>
+        </div>
+      </div>
+
+      <!-- Players Status & Voting -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-pink-400">生存・金表彰・デス数・投票</h2>
+          <button onclick="resetVotes()" class="text-xs text-slate-400 hover:text-white underline">票をリセット</button>
+        </div>
+        <div id="meeting-list" class="space-y-3"></div>
+        <button onclick="tallyVotes()" class="w-full mt-5 bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white font-black py-3.5 rounded-xl text-sm shadow-lg">
+          開票して最多得票者を追放する
+        </button>
+        <div id="vote-result-banner" class="hidden mt-4 p-4 rounded-xl bg-slate-950 border border-yellow-500/50 text-sm text-yellow-300 space-y-1"></div>
+      </div>
+    </section>
+
+    <!-- ================= TASK TAB ================= -->
+    <section id="view-task" class="hidden space-y-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-bold text-cyan-400">全体タスク進捗</h2>
+          <span id="task-progress-text" class="text-xs font-bold text-white">0 / 2 完了</span>
+        </div>
+        <div class="w-full bg-slate-950 h-3 rounded-full overflow-hidden border border-slate-800">
+          <div id="task-progress-bar" class="h-full bg-gradient-to-r from-cyan-400 to-pink-500 w-0 transition-all duration-300"></div>
+        </div>
+      </div>
+
+      <!-- Mini Task 1: Ink Paint -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-pink-400">タスク1: インク塗り</h3>
+          <span id="task1-badge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">未完了</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-3">9マスすべてをタップして自分のインクで塗ってください。</p>
+        <div id="ink-grid" class="grid grid-cols-3 gap-2 max-w-xs mx-auto"></div>
+      </div>
+
+      <!-- Mini Task 2: Wire Match -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-yellow-400">タスク2: 配線つなぎ</h3>
+          <span id="task2-badge" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">未完了</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-3">同じ色のボタンを順番にタップして接続してください。</p>
+        <div id="wire-container" class="flex justify-between max-w-xs mx-auto gap-6">
+          <div id="wire-left" class="flex flex-col gap-3 flex-1"></div>
+          <div id="wire-right" class="flex flex-col gap-3 flex-1"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ====== ROLES DATA (All 13 Roles) ======
+    const ROLES = [
+      // 白陣営
+      { id: 'nawabattler', name: 'ナワバトラー', team: 'white', teamLabel: '白陣営', color: 'cyan', enabled: true, desc: '配布時に追加で1枚引き、余った役職を捨てる（タスクはないため立ち回りで白を証明）。' },
+      { id: 'kamisama', name: '神様', team: 'white', teamLabel: '白陣営', color: 'cyan', enabled: true, desc: '試合開始前に指定した1人がイカポスターかどうかを一度だけ確認できる。' },
+      { id: 'tozoku', name: '盗賊', team: 'white', teamLabel: '白陣営', color: 'cyan', enabled: true, desc: '好きな相手と自分の役職を交換できる（交換先次第で陣営が変わる場合あり）。' },
+      // 黒陣営
+      { id: 'ikapostor', name: 'イカポスター', team: 'black', teamLabel: '黒陣営', color: 'pink', enabled: true, desc: '人狼側の中心役職（金表彰を取らない立ち回りなどが絡む）。' },
+      { id: 'usotsuki', name: 'ウソツキ', team: 'black', teamLabel: '黒陣営', color: 'pink', enabled: true, desc: '人狼系でいう狂人枠。誰がイカポスターか分からない状態で追放回避を助ける。' },
+      { id: 'returned', name: '帰って来たイカポスター', team: 'black', teamLabel: '黒陣営', color: 'pink', enabled: false, desc: '金表彰を避けつつ、ウソツキや第三陣営を当てるなどの勝利条件を持つ派生役職。' },
+      // 第三陣営
+      { id: 'tako', name: 'タコ', team: 'third', teamLabel: '第三陣営', color: 'yellow', enabled: true, desc: 'てるてる坊主系。金表彰を取りつつ自分が吊られると勝利。' },
+      { id: 'luckyman', name: 'ラッキーマン', team: 'third', teamLabel: '第三陣営', color: 'yellow', enabled: false, desc: '自分のデス数（2デス以上など）と会議の投票数を一致させると勝利。' },
+      { id: 'shinigami', name: 'シニガミ', team: 'third', teamLabel: '第三陣営', color: 'yellow', enabled: false, desc: '金表彰＋自分が吊られたうえで、イカポスターを当てる必要がある。' },
+      { id: 'imoriika', name: 'いもりイカ', team: 'third', teamLabel: '第三陣営', color: 'yellow', enabled: true, desc: '一度も殺さず殺されず生き延びる、それか塗りポイント1500以上で勝利。' },
+      // 特殊・人数拡張向け
+      { id: 'imaginary', name: 'イマジナリー', team: 'special', teamLabel: '特殊・拡張', color: 'orange', enabled: false, desc: '9人以上向け。観戦機能で8人のうち誰かの視点に入り、その人と同じ役職になる。' },
+      { id: 'omisoka', name: 'おおみそか', team: 'special', teamLabel: '特殊・拡張', color: 'orange', enabled: false, desc: '正月限定の特別役職（会議中に「あけおめ！」と言うと勝ち陣営になる）。' },
+      { id: 'sniper', name: 'スナイパー', team: 'special', teamLabel: '特殊・拡張', color: 'orange', enabled: true, desc: '武器は必ずスコープ。1キルで水没じゃなく、3キルごとに水没しなければならない。' }
+    ];
+
+    let players = [
+      { name: 'プレイヤー1', alive: true, role: null, gold: false, deaths: 0, votes: 0, sniperKills: 0, imoriNoKill: true, imoriNoDeath: true, imoriPaint: 0 },
+      { name: 'プレイヤー2', alive: true, role: null, gold: false, deaths: 0, votes: 0, sniperKills: 0, imoriNoKill: true, imoriNoDeath: true, imoriPaint: 0 },
+      { name: 'プレイヤー3', alive: true, role: null, gold: false, deaths: 0, votes: 0, sniperKills: 0, imoriNoKill: true, imoriNoDeath: true, imoriPaint: 0 },
+      { name: 'プレイヤー4', alive: true, role: null, gold: false, deaths: 0, votes: 0, sniperKills: 0, imoriNoKill: true, imoriNoDeath: true, imoriPaint: 0 }
+    ];
+
+    let passIndex = 0;
+    let timerSeconds = 180;
+    let timerInterval = null;
+
+    // ====== INIT ======
+    function init() {
+      renderPlayers();
+      renderRolesConfig();
+      renderMeetingList();
+      initTasks();
+    }
+
+    function switchTab(tab) {
+      ['setup', 'meeting', 'task'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById('tab-' + t);
+        if (t === tab) {
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-slate-400');
+        } else {
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-slate-400');
+        }
+      });
+      if (tab === 'meeting') renderMeetingList();
+    }
+
+    // ====== PLAYERS ======
+    function addPlayer() {
+      const input = document.getElementById('new-player-name');
+      const name = input.value.trim();
+      if (!name) return;
+      players.push({ name, alive: true, role: null, gold: false, deaths: 0, votes: 0, sniperKills: 0, imoriNoKill: true, imoriNoDeath: true, imoriPaint: 0 });
+      input.value = '';
+      renderPlayers();
+      renderMeetingList();
+    }
+
+    function removePlayer(idx) {
+      if (players.length <= 2) return alert('最低2人のプレイヤーが必要です');
+      players.splice(idx, 1);
+      renderPlayers();
+      renderMeetingList();
+    }
+
+    function renderPlayers() {
+      document.getElementById('player-count').textContent = players.length;
+      const list = document.getElementById('player-list');
+      list.innerHTML = players.map((p, i) => `
+        <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl text-sm">
+          <span>${p.name}</span>
+          <button onclick="removePlayer(${i})" class="text-slate-400 hover:text-pink-400 font-bold">×</button>
+        </div>
+      `).join('');
+    }
+
+    // ====== ROLES CONFIG ======
+    function toggleRole(id) {
+      const r = ROLES.find(x => x.id === id);
+      if (r) r.enabled = !r.enabled;
+      renderRolesConfig();
+    }
+
+    function renderRolesConfig() {
+      const groups = [
+        { key: 'white', label: '白陣営', badgeClass: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' },
+        { key: 'black', label: '黒陣営', badgeClass: 'bg-pink-500/20 text-pink-300 border-pink-500/40' },
+        { key: 'third', label: '第三陣営', badgeClass: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40' },
+        { key: 'special', label: '特殊・人数拡張向け', badgeClass: 'bg-orange-500/20 text-orange-300 border-orange-500/40' }
+      ];
+      document.getElementById('roles-config').innerHTML = groups.map(g => {
+        const items = ROLES.filter(r => r.team === g.key);
+        return `
+          <div>
+            <div class="text-xs font-bold mb-2 ${g.badgeClass.split(' ')[1]}">${g.label}</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              ${items.map(r => `
+                <button onclick="toggleRole('${r.id}')" class="text-left p-2.5 rounded-xl border transition-all ${r.enabled ? g.badgeClass + ' border' : 'bg-slate-950 border-slate-800 text-slate-500'}">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-sm">${r.name}</span>
+                    <span class="text-[10px] font-black">${r.enabled ? 'ON' : 'OFF'}</span>
+                  </div>
+                  <p class="text-[11px] opacity-80 mt-0.5 line-clamp-2">${r.desc}</p>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ====== DEAL & PASS PLAY ======
+    function dealRoles() {
+      const pool = ROLES.filter(r => r.enabled);
+      if (pool.length === 0) return alert('最低1つは役職をONにしてください');
+      let deck = [...pool];
+      while (deck.length < players.length) {
+        deck.push(ROLES.find(r => r.id === 'nawabattler'));
+      }
+      deck.sort(() => Math.random() - 0.5);
+      players.forEach((p, i) => {
+        p.role = deck[i];
+        p.alive = true;
+        p.votes = 0;
+        p.sniperKills = 0;
+        p.imoriNoKill = true;
+        p.imoriNoDeath = true;
+        p.imoriPaint = 0;
+      });
+      passIndex = 0;
+      document.getElementById('pass-play-box').classList.remove('hidden');
+      showPassPlayer();
+      renderGMList();
+      renderMeetingList();
+    }
+
+    function showPassPlayer() {
+      const p = players[passIndex];
+      document.getElementById('pass-player-name').textContent = p.name;
+      document.getElementById('role-hidden-area').classList.remove('hidden');
+      document.getElementById('role-revealed-area').classList.add('hidden');
+    }
+
+    function revealCurrentRole() {
+      const p = players[passIndex];
+      const r = p.role;
+      document.getElementById('role-hidden-area').classList.add('hidden');
+      document.getElementById('role-revealed-area').classList.remove('hidden');
+
+      const badge = document.getElementById('role-card-badge');
+      const title = document.getElementById('role-card-title');
+      const desc = document.getElementById('role-card-desc');
+
+      const colorMap = {
+        cyan: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500',
+        pink: 'bg-pink-500/20 text-pink-300 border border-pink-500',
+        yellow: 'bg-yellow-500/20 text-yellow-300 border border-yellow-500',
+        orange: 'bg-orange-500/20 text-orange-300 border border-orange-500'
+      };
+      badge.className = 'inline-block px-4 py-1 rounded-full text-xs font-black tracking-wider ' + colorMap[r.color];
+      badge.textContent = r.teamLabel;
+      title.textContent = r.name;
+      desc.textContent = r.desc;
+
+      const tracker = document.getElementById('special-tracker-area');
+      if (r.id === 'sniper') {
+        tracker.classList.remove('hidden');
+        renderSniperTracker(p);
+      } else if (r.id === 'imoriika') {
+        tracker.classList.remove('hidden');
+        renderImoriTracker(p);
+      } else {
+        tracker.classList.add('hidden');
+        tracker.innerHTML = '';
+      }
+    }
+
+    function renderSniperTracker(p) {
+      const needsSubmerge = p.sniperKills > 0 && p.sniperKills % 3 === 0;
+      const untilNext = 3 - (p.sniperKills % 3);
+      document.getElementById('special-tracker-area').innerHTML = `
+        <div class="bg-slate-950 border ${needsSubmerge ? 'border-rose-500 animate-blink' : 'border-orange-500/40'} rounded-2xl p-4 space-y-3">
+          <div class="text-xs font-bold text-orange-400">スナイパー専用 キル数カウンター</div>
+          <div class="text-3xl font-black text-white">${p.sniperKills} <span class="text-sm text-slate-400">キル</span></div>
+          ${needsSubmerge
+            ? '<div class="bg-rose-500/20 text-rose-300 font-black py-2 px-3 rounded-xl text-sm">⚠️ 3キル到達！水没してください！</div>'
+            : `<div class="text-xs text-slate-300">次の水没まであと <span class="font-bold text-orange-400">${untilNext}</span> キル</div>`}
+          <div class="flex gap-2 justify-center">
+            <button onclick="players[passIndex].sniperKills++; renderSniperTracker(players[passIndex]);" class="bg-orange-500 hover:bg-orange-400 text-slate-950 font-black px-5 py-2 rounded-xl text-xs">+1 キル</button>
+            <button onclick="players[passIndex].sniperKills=0; renderSniperTracker(players[passIndex]);" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-4 py-2 rounded-xl text-xs">リセット</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderImoriTracker(p) {
+      const pct = Math.min(100, Math.round((p.imoriPaint / 1500) * 100));
+      const cleared = p.imoriPaint >= 1500;
+      document.getElementById('special-tracker-area').innerHTML = `
+        <div class="bg-slate-950 border ${cleared ? 'border-emerald-400' : 'border-yellow-500/40'} rounded-2xl p-4 space-y-3 text-left">
+          <div class="text-xs font-bold text-yellow-400 text-center">いもりイカ 勝利条件トラッカー</div>
+          <div class="flex gap-3 justify-center text-xs">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" ${p.imoriNoKill ? 'checked' : ''} onchange="players[passIndex].imoriNoKill=this.checked" class="accent-yellow-400"> キルなし
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" ${p.imoriNoDeath ? 'checked' : ''} onchange="players[passIndex].imoriNoDeath=this.checked" class="accent-yellow-400"> デスなし
+            </label>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span>塗りポイント</span>
+              <span class="font-bold text-yellow-300">${p.imoriPaint} / 1500 pt</span>
+            </div>
+            <input type="number" value="${p.imoriPaint}" oninput="players[passIndex].imoriPaint=Number(this.value)||0; renderImoriTracker(players[passIndex]);" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm mb-2">
+            <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-yellow-400 to-emerald-400 transition-all" style="width:${pct}%"></div>
+            </div>
+            ${cleared ? '<div class="mt-2 text-center bg-emerald-500/20 text-emerald-300 font-black py-1.5 rounded-lg text-xs">🎉 塗りポイント1500達成！勝利条件クリア！</div>' : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function nextPassPlayer() {
+      passIndex++;
+      if (passIndex >= players.length) {
+        document.getElementById('pass-play-box').classList.add('hidden');
+        alert('全員の確認が完了しました！ゲームスタート！');
+      } else {
+        showPassPlayer();
+      }
+    }
+
+    function toggleGMView() {
+      const box = document.getElementById('gm-view-box');
+      box.classList.toggle('hidden');
+      renderGMList();
+    }
+
+    function renderGMList() {
+      const el = document.getElementById('gm-list');
+      el.innerHTML = players.map(p => `
+        <div class="flex justify-between items-center bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
+          <span class="font-bold">${p.name}</span>
+          <span class="text-xs font-bold text-cyan-300">${p.role ? p.role.name + '（' + p.role.teamLabel + '）' : '未配布'}</span>
+        </div>
+      `).join('');
+    }
+
+    // ====== MEETING & TIMER ======
+    function updateTimerUI() {
+      const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      const el = document.getElementById('timer-display');
+      el.textContent = `${m}:${s}`;
+      el.classList.toggle('animate-blink', timerSeconds === 0);
+      el.classList.toggle('text-rose-500', timerSeconds === 0);
+    }
+    function setTimer(sec) {
+      clearInterval(timerInterval); timerInterval = null;
+      document.getElementById('btn-timer-toggle').textContent = 'スタート';
+      timerSeconds = sec; updateTimerUI();
+    }
+    function toggleTimer() {
+      const btn = document.getElementById('btn-timer-toggle');
+      if (timerInterval) {
+        clearInterval(timerInterval); timerInterval = null; btn.textContent = 'スタート';
+      } else {
+        btn.textContent = '一時停止';
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) { timerSeconds--; updateTimerUI(); }
+          else { clearInterval(timerInterval); timerInterval = null; btn.textContent = 'スタート'; }
+        }, 1000);
+      }
+    }
+    function resetTimer() { setTimer(180); }
+
+    function renderMeetingList() {
+      const el = document.getElementById('meeting-list');
+      el.innerHTML = players.map((p, i) => `
+        <div class="p-3 rounded-xl border ${p.alive ? 'bg-slate-950 border-slate-800' : 'bg-slate-950/40 border-slate-900 opacity-50'} flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button onclick="players[${i}].alive=!players[${i}].alive; renderMeetingList()" class="px-2 py-0.5 rounded text-[10px] font-black ${p.alive ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+              ${p.alive ? '生存' : '脱落'}
+            </button>
+            <span class="font-bold text-sm">${p.name}</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button onclick="players[${i}].gold=!players[${i}].gold; renderMeetingList()" class="px-2 py-1 rounded-lg border font-bold ${p.gold ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50' : 'bg-slate-900 text-slate-500 border-slate-700'}">
+              金表彰
+            </button>
+            <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-lg border border-slate-700">
+              <span class="text-slate-400">デス</span>
+              <button onclick="if(players[${i}].deaths>0){players[${i}].deaths--; renderMeetingList()}" class="px-1 font-bold">-</button>
+              <span class="font-bold w-4 text-center">${p.deaths}</span>
+              <button onclick="players[${i}].deaths++; renderMeetingList()" class="px-1 font-bold">+</button>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-lg border border-pink-500/40">
+              <span class="text-pink-400">票</span>
+              <button onclick="if(players[${i}].votes>0){players[${i}].votes--; renderMeetingList()}" class="px-1 font-bold">-</button>
+              <span class="font-black text-pink-300 w-4 text-center">${p.votes}</span>
+              <button onclick="players[${i}].votes++; renderMeetingList()" class="px-1 font-bold">+</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function resetVotes() {
+      players.forEach(p => p.votes = 0);
+      renderMeetingList();
+    }
+
+    function tallyVotes() {
+      const alivePlayers = players.filter(p => p.alive);
+      if (alivePlayers.length === 0) return;
+      let maxV = Math.max(...alivePlayers.map(p => p.votes));
+      const banner = document.getElementById('vote-result-banner');
+      banner.classList.remove('hidden');
+
+      if (maxV === 0) {
+        banner.innerHTML = '<div>投票が0票のため、追放はスキップされました。</div>';
+        return;
+      }
+      const tops = alivePlayers.filter(p => p.votes === maxV);
+      if (tops.length > 1) {
+        banner.innerHTML = `<div>同票（${tops.map(t => t.name).join(' / ')}）のため、追放はスキップされました。</div>`;
+        return;
+      }
+      const target = tops[0];
+      target.alive = false;
+      let hints = [`<div><strong>${target.name}</strong> が追放されました（得票数: ${maxV}）。</div>`];
+      if (target.role) {
+        if (target.role.id === 'tako' && target.gold) hints.push('<div>🎉 ヒント: タコが金表彰を持って吊られました（第三陣営勝利条件！）。</div>');
+        if (target.role.id === 'shinigami' && target.gold) hints.push('<div>💀 ヒント: シニガミが金表彰を持って吊られました！イカポスターを当てれば勝利！</div>');
+      }
+      players.forEach(p => {
+        if (p.role && p.role.id === 'luckyman' && p.votes === p.deaths && p.deaths >= 2) {
+          hints.push(`<div>🍀 ヒント: ${p.name}（ラッキーマン）の投票数とデス数（${p.deaths}）が一致しています！</div>`);
+        }
+        if (p.role && p.role.id === 'imoriika' && p.alive && p.imoriNoKill && p.imoriNoDeath) {
+          hints.push(`<div>🦎 ヒント: いもりイカが生存・0キル・0デス継続中です！</div>`);
+        }
+      });
+      banner.innerHTML = hints.join('');
+      renderMeetingList();
+    }
+
+    // ====== MINI TASKS ======
+    let task1Done = false, task2Done = false;
+    let inkCells = Array(9).fill(false);
+    let wireSelected = null, wireMatched = [];
+    const wireColors = [
+      { id: 'pink', label: 'ピンク', bg: 'bg-pink-500' },
+      { id: 'cyan', label: 'シアン', bg: 'bg-cyan-400' },
+      { id: 'yellow', label: 'イエロー', bg: 'bg-yellow-400' }
+    ];
+
+    function initTasks() {
+      const grid = document.getElementById('ink-grid');
+      grid.innerHTML = inkCells.map((_, i) => `
+        <button onclick="paintCell(${i})" id="ink-${i}" class="aspect-square rounded-xl bg-slate-800 border border-slate-700 transition-all"></button>
+      `).join('');
+
+      const left = document.getElementById('wire-left');
+      const right = document.getElementById('wire-right');
+      const rightOrder = [...wireColors].sort(() => Math.random() - 0.5);
+      left.innerHTML = wireColors.map(w => `<button onclick="clickWire('L','${w.id}')" id="wire-L-${w.id}" class="${w.bg} text-slate-950 font-black py-2.5 rounded-xl text-xs">${w.label}</button>`).join('');
+      right.innerHTML = rightOrder.map(w => `<button onclick="clickWire('R','${w.id}')" id="wire-R-${w.id}" class="${w.bg} text-slate-950 font-black py-2.5 rounded-xl text-xs">${w.label}</button>`).join('');
+    }
+
+    function paintCell(i) {
+      inkCells[i] = true;
+      const el = document.getElementById('ink-' + i);
+      el.classList.remove('bg-slate-800');
+      el.classList.add('bg-gradient-to-br', 'from-pink-500', 'to-purple-500', 'border-pink-300');
+      if (inkCells.every(Boolean) && !task1Done) {
+        task1Done = true;
+        document.getElementById('task1-badge').textContent = '完了！';
+        document.getElementById('task1-badge').className = 'text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+        updateTaskProgress();
+      }
+    }
+
+    function clickWire(side, id) {
+      if (wireMatched.includes(id)) return;
+      if (!wireSelected) {
+        wireSelected = { side, id };
+        document.getElementById(`wire-${side}-${id}`).classList.add('ring-4', 'ring-white');
+      } else {
+        document.getElementById(`wire-${wireSelected.side}-${wireSelected.id}`).classList.remove('ring-4', 'ring-white');
+        if (wireSelected.side !== side && wireSelected.id === id) {
+          wireMatched.push(id);
+          document.getElementById(`wire-L-${id}`).classList.add('opacity-40');
+          document.getElementById(`wire-R-${id}`).classList.add('opacity-40');
+          if (wireMatched.length === wireColors.length && !task2Done) {
+            task2Done = true;
+            document.getElementById('task2-badge').textContent = '完了！';
+            document.getElementById('task2-badge').className = 'text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+            updateTaskProgress();
+          }
+        }
+        wireSelected = null;
+      }
+    }
+
+    function updateTaskProgress() {
+      const count = (task1Done ? 1 : 0) + (task2Done ? 1 : 0);
+      document.getElementById('task-progress-text').textContent = `${count} / 2 完了`;
+      document.getElementById('task-progress-bar').style.width = `${count * 50}%`;
+    }
+
+    init();
+  </script>
+</body>
+</html>
